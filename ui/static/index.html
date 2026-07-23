@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Pair Trading Console</title>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+  :root{--bg:#0f1420;--panel:#171e2e;--panel2:#1e2740;--line:#2b3550;--text:#e6ebf5;
+        --muted:#93a0bd;--green:#22c55e;--red:#ef4444;--amber:#f59e0b;--gray:#6b7280;
+        --blue:#3b82f6;--accent:#6366f1;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+       background:var(--bg);color:var(--text);font-size:14px}
+  a{color:var(--blue)}
+  .app{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
+  .side{background:var(--panel);border-right:1px solid var(--line);padding:16px;
+        display:flex;flex-direction:column;gap:6px}
+  .side h1{font-size:15px;margin:0 0 12px}
+  .navbtn{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:8px;
+          border:1px solid transparent;background:none;color:var(--text);cursor:pointer;font-size:13px}
+  .navbtn:hover{background:var(--panel2)}
+  .navbtn.active{background:var(--accent);border-color:var(--accent)}
+  .navbtn:disabled{opacity:.4;cursor:not-allowed}
+  .main{padding:24px 32px;max-width:1200px}
+  h2{margin:0 0 4px;font-size:22px}
+  .sub{color:var(--muted);margin-bottom:18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
+  .row{display:flex;gap:16px;flex-wrap:wrap}
+  .grid{display:grid;gap:16px}
+  .metric{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;flex:1;min-width:120px}
+  .metric .v{font-size:20px;font-weight:700}
+  .metric .k{color:var(--muted);font-size:12px}
+  .metric .note{color:var(--muted);font-size:11px;margin-top:4px}
+  button.btn{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:10px 16px;
+             font-size:14px;cursor:pointer;font-weight:600}
+  button.btn:disabled{opacity:.5;cursor:not-allowed}
+  button.ghost{background:var(--panel2);border:1px solid var(--line);color:var(--text)}
+  button.danger{background:var(--red)}
+  .err{background:#3a1620;border:1px solid var(--red);color:#ffb4b4;padding:8px 12px;border-radius:8px;margin:6px 0}
+  .ok{background:#12331f;border:1px solid var(--green);color:#9be8b4;padding:8px 12px;border-radius:8px;margin:6px 0}
+  .warn{background:#3a2c12;border:1px solid var(--amber);color:#ffdd9e;padding:8px 12px;border-radius:8px;margin:6px 0}
+  input,select{background:var(--panel2);border:1px solid var(--line);color:var(--text);
+               border-radius:8px;padding:8px 10px;font-size:13px}
+  label{display:block;font-size:12px;color:var(--muted);margin:8px 0 4px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+  th{color:var(--muted);font-weight:600}
+  tr.clickable{cursor:pointer}
+  tr.clickable:hover{background:var(--panel2)}
+  .chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600}
+  .dag{display:flex;gap:8px;align-items:stretch}
+  .node{flex:1;text-align:center;border:1px solid var(--line);border-radius:10px;padding:12px 6px;background:var(--panel2)}
+  .node .ic{font-size:20px;font-weight:700}
+  .arrow{align-self:center;color:var(--muted)}
+  .feed{max-height:420px;overflow:auto}
+  .callitem{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px;background:var(--panel2)}
+  .callitem summary{cursor:pointer}
+  pre{background:#0b0f18;border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;font-size:12px}
+  .tabs{display:flex;gap:6px;margin-bottom:16px}
+  .tab{padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+  .tab.active{background:var(--accent);border-color:var(--accent)}
+  .footer{margin-top:28px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+  .drop{border:2px dashed var(--line);border-radius:12px;padding:28px;text-align:center;color:var(--muted)}
+  .big-signal{font-size:34px;font-weight:800}
+  .meter{height:12px;border-radius:999px;background:var(--panel2);overflow:hidden;border:1px solid var(--line)}
+  .meter>div{height:100%}
+  .muted{color:var(--muted)}
+  .spin{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--amber);
+        animation:pulse 1s infinite}
+  @keyframes pulse{0%,100%{opacity:.3}50%{opacity:1}}
+  @media (prefers-reduced-motion){.spin{animation:none}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useEffect,useRef} = React;
+const API = "/api";
+
+const SIGNAL_STYLE = {
+  LONG_X_SHORT_Y:{ic:"▲",label:"LONG X / SHORT Y",color:"var(--green)"},
+  SHORT_X_LONG_Y:{ic:"▼",label:"SHORT X / LONG Y",color:"var(--red)"},
+  HOLD:{ic:"⏸",label:"HOLD",color:"var(--gray)"},
+  EXIT:{ic:"⏻",label:"EXIT",color:"var(--amber)"},
+};
+const STATE_COLOR={pending:"var(--gray)",running:"var(--amber)",done:"var(--green)",failed:"var(--red)"};
+const STATE_IC={pending:"○",running:"◐",done:"●",failed:"✕"};
+
+const fmtPct=(x,nd=2)=>x==null?"—":(x*100).toFixed(nd)+"%";
+const fmtN=(x,nd=4)=>x==null?"—":(+x).toFixed(nd);
+
+// ---------- tiny SVG line chart ----------
+function LineChart({series, height=180, colors}){
+  // series: [{name, data:[..], color}], plus shared length
+  const W=680,H=height,pad=28;
+  const all=series.flatMap(s=>s.data.filter(v=>v!=null&&isFinite(v)));
+  if(!all.length) return <div className="muted">no data</div>;
+  const min=Math.min(...all),max=Math.max(...all),span=(max-min)||1;
+  const n=Math.max(...series.map(s=>s.data.length));
+  const x=i=>pad+(i/(n-1))*(W-2*pad);
+  const y=v=>H-pad-((v-min)/span)*(H-2*pad);
+  const path=data=>{
+    let d="",started=false;
+    data.forEach((v,i)=>{
+      if(v==null||!isFinite(v)){started=false;return;}
+      d+=(started?"L":"M")+x(i).toFixed(1)+" "+y(v).toFixed(1)+" ";started=true;
+    });
+    return d;
+  };
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{maxWidth:"100%"}}>
+      <line x1={pad} y1={H-pad} x2={W-pad} y2={H-pad} stroke="var(--line)"/>
+      <line x1={pad} y1={pad} x2={pad} y2={H-pad} stroke="var(--line)"/>
+      <text x={pad-4} y={pad+4} fontSize="10" fill="var(--muted)" textAnchor="end">{max.toFixed(2)}</text>
+      <text x={pad-4} y={H-pad} fontSize="10" fill="var(--muted)" textAnchor="end">{min.toFixed(2)}</text>
+      {series.map((s,i)=>(
+        <path key={i} d={path(s.data)} fill="none" stroke={s.color||"var(--blue)"}
+              strokeWidth={s.width||1.6} strokeDasharray={s.dash||""}/>
+      ))}
+    </svg>
+  );
+}
+function Legend({items}){
+  return <div className="row" style={{gap:14,fontSize:12,marginTop:4}}>
+    {items.map((it,i)=><span key={i}><span style={{color:it.color}}>■</span> {it.name}</span>)}
+  </div>;
+}
+function Metric({k,v,note}){
+  return <div className="metric"><div className="k">{k}</div><div className="v">{v}</div>
+    {note&&<div className="note">{note}</div>}</div>;
+}
+function Footer(){
+  return <div className="footer">⚖️ <b>Signals only — no orders are placed. Not financial advice.</b>{" "}
+    This console generates and audits trading signals; execution is out of scope.</div>;
+}
+
+// ---------- Run Setup ----------
+function Setup({goto, prefill, setPrefill}){
+  const [data,setData]=useState(null); // {name,valid,errors,preview,csv}
+  const [busy,setBusy]=useState(false);
+  const [launching,setLaunching]=useState(false);
+  const [process,setProcess]=useState(prefill.process||"hierarchical");
+  const [fee,setFee]=useState(prefill.fee_bps||10);
+  const [capital,setCapital]=useState(prefill.capital||100000);
+  const fileRef=useRef();
+
+  useEffect(()=>{ if(prefill.csv){setData({name:prefill.name,valid:true,errors:[],preview:prefill.preview,csv:prefill.csv});} },[]);
+
+  const upload=async(f)=>{
+    setBusy(true);
+    const fd=new FormData(); fd.append("file",f);
+    const r=await fetch(API+"/validate",{method:"POST",body:fd});
+    const j=await r.json();
+    j.csv=await f.text(); j.name=f.name;
+    setData(j); setBusy(false);
+  };
+  const useSample=async()=>{
+    setBusy(true);
+    const r=await fetch(API+"/sample"); setData(await r.json()); setBusy(false);
+  };
+  const launch=async()=>{
+    setLaunching(true);
+    const fd=new FormData();
+    fd.append("csv_text",data.csv);
+    fd.append("name",data.name);
+    fd.append("process",process);
+    fd.append("fee_bps",fee);
+    fd.append("capital",capital);
+    const r=await fetch(API+"/runs",{method:"POST",body:fd});
+    if(!r.ok){alert("Launch failed: "+(await r.text()));setLaunching(false);return;}
+    const j=await r.json();
+    goto("monitor",j.run_id);
+  };
+
+  const p=data&&data.preview;
+  return <div>
+    <h2>① Run Setup</h2>
+    <div className="sub">Upload a pair CSV, validate & preview, then launch a run.</div>
+
+    <div className="card">
+      <div className="drop" onDragOver={e=>e.preventDefault()}
+           onDrop={e=>{e.preventDefault();if(e.dataTransfer.files[0])upload(e.dataTransfer.files[0]);}}>
+        <div>Drag & drop a CSV (<code>date, price_x, price_y</code>) here</div>
+        <div style={{margin:"10px 0"}}>or</div>
+        <button className="btn ghost" onClick={()=>fileRef.current.click()}>Choose file</button>
+        {" "}
+        <button className="btn ghost" onClick={useSample}>✨ Use bundled sample pair</button>
+        <input ref={fileRef} type="file" accept=".csv" style={{display:"none"}}
+               onChange={e=>e.target.files[0]&&upload(e.target.files[0])}/>
+      </div>
+      {busy&&<div className="muted" style={{marginTop:10}}>Validating…</div>}
+    </div>
+
+    {data&&<div className="card">
+      <h3 style={{marginTop:0}}>Data: <code>{data.name}</code></h3>
+      {data.errors&&data.errors.map((e,i)=><div className="err" key={i}>{e}</div>)}
+      {data.valid&&<div className="ok">Data valid ✔ — preview below.</div>}
+      {p&&<div>
+        <div className="row" style={{margin:"12px 0"}}>
+          <Metric k="Rows" v={p.rows}/>
+          <Metric k="Date range" v={p.date_start+" → "+p.date_end}/>
+          <Metric k="Missing values" v={p.missing}/>
+          <Metric k="Hedge ratio β" v={fmtN(p.beta,3)}/>
+        </div>
+        <div className="muted">Prices (X and Y)</div>
+        <LineChart series={[{name:"price_x",data:p.series.price_x,color:"var(--blue)"},
+                            {name:"price_y",data:p.series.price_y,color:"var(--amber)"}]}/>
+        <Legend items={[{name:"price_x",color:"var(--blue)"},{name:"price_y",color:"var(--amber)"}]}/>
+        <div className="row">
+          <div style={{flex:1}}>
+            <div className="muted" style={{marginTop:12}}>Hedged spread</div>
+            <LineChart series={[{name:"spread",data:p.series.spread,color:"var(--accent)"}]} height={140}/>
+          </div>
+          <div style={{flex:1}}>
+            <div className="muted" style={{marginTop:12}}>Rolling z-score</div>
+            <LineChart series={[{name:"z",data:p.series.zscore,color:"var(--green)"}]} height={140}/>
+          </div>
+        </div>
+      </div>}
+    </div>}
+
+    <div className="card">
+      <h3 style={{marginTop:0}}>Parameters</h3>
+      <div className="row">
+        <div>
+          <label>Crew process (CREW_PROCESS)</label>
+          <select value={process} onChange={e=>setProcess(e.target.value)}>
+            <option>hierarchical</option><option>sequential</option>
+          </select>
+        </div>
+        <div>
+          <label>Fees — bps per leg (FEE_BPS)</label>
+          <input type="number" value={fee} min="0" max="100" step="1"
+                 onChange={e=>setFee(e.target.value)}/>
+        </div>
+        <div>
+          <label>Capital for projection (CAPITAL)</label>
+          <input type="number" value={capital} min="0" step="1000"
+                 onChange={e=>setCapital(e.target.value)}/>
+        </div>
+      </div>
+      <div className="muted" style={{marginTop:12}}>
+        <b>Strategy-spec defaults</b> (fixed in the crew's tools, identical across strategies):
+        rolling window <b>30</b> · entry |z| <b>2.0</b> · exit z <b>0</b> · stop |z| <b>3.0</b> · Donchian window <b>20</b>.
+      </div>
+    </div>
+
+    <button className="btn" disabled={!data||!data.valid||launching} onClick={launch}>
+      {launching?"Launching…":"🚀 Run pipeline"}
+    </button>
+    <Footer/>
+  </div>;
+}
+
+// ---------- Pipeline Monitor ----------
+function dagStates(meta,calls,signal){
+  const status=meta.status;
+  const tools=new Set(calls.map(c=>c.tool));
+  const nBt=calls.filter(c=>c.tool==="strategy_backtest_tool").length;
+  const st={Scout:"pending",Maestro:"pending",Sigma:"pending",Anchor:"pending",Drift:"pending",Verdict:"pending"};
+  if(["running","completed","failed","canceled"].includes(status)){
+    st.Scout=tools.size?"done":"running";
+    if(tools.has("pair_data_tool")||tools.has("pair_stats_tool")){st.Scout="done";st.Maestro="running";}
+    const an=["Sigma","Anchor","Drift"];
+    for(let i=0;i<Math.min(nBt,3);i++)st[an[i]]="done";
+    if(nBt>0){st.Maestro="done";an.slice(nBt).forEach(a=>st[a]="running");}
+    if(signal){an.forEach(a=>{if(st[a]!=="done")st[a]="done";});st.Maestro="done";st.Verdict="done";}
+    else if(nBt>=1)st.Verdict="running";
+  }
+  if(status==="completed"&&signal)Object.keys(st).forEach(k=>st[k]="done");
+  if(status==="failed"){
+    for(const k of Object.keys(st).reverse()){if(st[k]==="running"||st[k]==="pending"){st[k]="failed";break;}}
+  }
+  return st;
+}
+function Monitor({runId,goto}){
+  const [run,setRun]=useState(null);
+  const [confirm,setConfirm]=useState(false);
+  useEffect(()=>{
+    let live=true;
+    const tick=async()=>{
+      const r=await fetch(API+"/runs/"+runId); if(!live)return;
+      const j=await r.json(); setRun(j);
+      if(j.meta.status==="running"&&live)setTimeout(tick,3000);
+    };
+    tick(); return()=>{live=false;};
+  },[runId]);
+  if(!run)return <div className="muted">Loading run…</div>;
+  const {meta,calls,signal}=run;
+  const st=dagStates(meta,calls,signal);
+  const order=["Scout","Maestro","Sigma","Anchor","Drift","Verdict"];
+  const chip={running:["🟡 running","var(--amber)"],completed:["🟢 completed","var(--green)"],
+              failed:["🔴 failed","var(--red)"],canceled:["⚪ canceled","var(--gray)"]}[meta.status]||[meta.status,"var(--gray)"];
+  const cancel=async()=>{await fetch(API+"/runs/"+runId+"/cancel",{method:"POST"});setConfirm(false);};
+  return <div>
+    <h2>② Pipeline Monitor</h2>
+    <div className="row" style={{alignItems:"center",marginBottom:14}}>
+      <div>Run <code>{runId}</code> · pair <b>{meta.pair}</b></div>
+      <span className="chip" style={{background:chip[1]}}>{chip[0]}</span>
+      <span className="muted">process: {meta.process}</span>
+      {meta.duration_s!=null&&<span className="muted">· {meta.duration_s}s</span>}
+    </div>
+
+    <div className="card">
+      <div className="dag">
+        {order.map((node,i)=><React.Fragment key={node}>
+          <div className="node" style={{borderColor:STATE_COLOR[st[node]]}}>
+            <div className="ic" style={{color:STATE_COLOR[st[node]]}}>{STATE_IC[st[node]]}</div>
+            <b>{node}</b><div style={{color:STATE_COLOR[st[node]],fontSize:12}}>{st[node]}</div>
+          </div>
+          {i<order.length-1&&<div className="arrow">→</div>}
+        </React.Fragment>)}
+      </div>
+      <div className="muted" style={{marginTop:8}}>
+        Scout → Maestro → (Sigma · Anchor · Drift) → Verdict → Signal · Maestro: no tools — delegation only.
+      </div>
+    </div>
+
+    <div className="row" style={{marginBottom:14}}>
+      {meta.status==="running"&&!confirm&&<button className="btn danger" onClick={()=>setConfirm(true)}>⛔ Cancel run</button>}
+      {confirm&&<span><span className="warn">Cancel this run? Partial outputs preserved. </span>
+        <button className="btn danger" onClick={cancel}>Yes, cancel</button></span>}
+      {meta.status!=="running"&&<button className="btn" onClick={()=>goto("results",runId)}>View Results ▶</button>}
+    </div>
+
+    <div className="card">
+      <h3 style={{marginTop:0}}>Tool-call feed (audit)
+        {meta.status==="running"&&<span> <span className="spin"></span> <span className="muted" style={{fontSize:12}}>live</span></span>}
+      </h3>
+      {!calls.length&&<div className="muted">No tool calls yet — waiting for the first agent event…</div>}
+      <div className="feed">
+        {[...calls].reverse().slice(0,40).map((c,i)=>
+          <details className="callitem" key={i}>
+            <summary><code>{c.tool}</code>{c.strategy?" · "+c.strategy:""} <span className="muted">· {c.agent} · {c.ts}</span></summary>
+            <div style={{marginTop:8}}>inputs:<pre>{JSON.stringify(c.inputs,null,2)}</pre>
+              output:<pre>{(c.output||"").slice(0,2000)}</pre></div>
+          </details>)}
+      </div>
+    </div>
+    <Footer/>
+  </div>;
+}
+
+// ---------- Results ----------
+function Brief({runId,signal}){
+  const [b,setB]=useState(null);
+  useEffect(()=>{fetch(API+"/runs/"+runId+"/brief").then(r=>r.json()).then(setB);},[runId]);
+  if(!b)return <div className="muted">Loading brief…</div>;
+  const s=b.stats;
+  const bands=b.bands;
+  return <div>
+    {b.tradeable?<div className="ok"><b>Tradeable</b> — passes correlation and stationarity guardrails.</div>
+      :<div className="err"><b>Unsuitable</b> — {b.rules.join(" ; ")}</div>}
+    <div className="row" style={{margin:"14px 0"}}>
+      <Metric k="Correlation" v={fmtN(s.correlation,3)} note="how tightly X and Y move"/>
+      <Metric k="Hedge ratio β" v={fmtN(s.hedge_ratio,3)} note="Y per unit X in spread"/>
+      <Metric k="ADF p-value" v={fmtN(s.adf_pvalue_residual,4)} note="≤0.10 ⇒ mean-reverting"/>
+      <Metric k="Half-life" v={s.half_life_residual==null?"∞":fmtN(s.half_life_residual,1)} note="bars to revert halfway"/>
+      <Metric k="Current z" v={fmtN(s.latest_zscore_residual,2)} note="how stretched now"/>
+    </div>
+    <div className="muted">Spread with rolling mean and ±2σ / ±3σ bands</div>
+    <LineChart height={220} series={[
+      {name:"spread",data:bands.spread,color:"var(--text)",width:1.8},
+      {name:"mean",data:bands.mean,color:"var(--blue)",dash:"4 3"},
+      {name:"+2σ",data:bands.upper2,color:"var(--amber)",dash:"2 3"},
+      {name:"-2σ",data:bands.lower2,color:"var(--amber)",dash:"2 3"},
+      {name:"+3σ",data:bands.upper3,color:"var(--red)",dash:"2 4"},
+      {name:"-3σ",data:bands.lower3,color:"var(--red)",dash:"2 4"},
+    ]}/>
+    <Legend items={[{name:"spread",color:"var(--text)"},{name:"mean",color:"var(--blue)"},
+                    {name:"±2σ",color:"var(--amber)"},{name:"±3σ",color:"var(--red)"}]}/>
+    <h3>Scout's written brief</h3>
+    <div className="card">{signal?signal.rationale:"Run in progress."}</div>
+  </div>;
+}
+function Comparison({runId}){
+  const [c,setC]=useState(null);
+  useEffect(()=>{fetch(API+"/runs/"+runId+"/comparison").then(r=>r.json()).then(setC);},[runId]);
+  if(!c)return <div className="muted">Loading…</div>;
+  const order=["zscore_naive","zscore_hedge","ratio_breakout"];
+  const present=order.filter(x=>c.metrics[x]);
+  if(!present.length)return <div className="warn">No strategy backtests found in the audit log yet.</div>;
+  const missing=order.filter(x=>!c.metrics[x]);
+  return <div>
+    <div className="row">
+      {present.map(name=>{const m=c.metrics[name];const chosen=name===c.chosen;
+        return <div className="card" key={name} style={{flex:1,minWidth:200,
+                borderColor:chosen?"var(--green)":"var(--line)"}}>
+          <h3 style={{marginTop:0}}>{chosen?"✅ ":""}{name}{chosen&&<span className="muted"> · chosen</span>}</h3>
+          <div className="metric" style={{marginBottom:8}}><div className="k">Net return</div><div className="v">{fmtPct(m.net_return)}</div></div>
+          <div className="row" style={{gap:8}}>
+            <Metric k="Win rate" v={fmtPct(m.win_rate)}/>
+            <Metric k="Max DD" v={fmtPct(m.max_drawdown)}/>
+          </div>
+          <div className="muted" style={{marginTop:8}}>Trades: {m.num_trades} · State: {m.current_signal_state}</div>
+        </div>;})}
+    </div>
+    <div className="card">
+      <table><thead><tr><th>strategy</th><th>net</th><th>gross</th><th>fee drag</th><th>win</th><th>max DD</th><th>trades</th><th>state</th></tr></thead>
+      <tbody>{present.map(name=>{const m=c.metrics[name];return <tr key={name}>
+        <td>{name}{name===c.chosen?" ✅":""}</td><td>{fmtPct(m.net_return)}</td><td>{fmtPct(m.gross_return)}</td>
+        <td>{fmtPct(m.fee_drag)}</td><td>{fmtPct(m.win_rate)}</td><td>{fmtPct(m.max_drawdown)}</td>
+        <td>{m.num_trades}</td><td>{m.current_signal_state}</td></tr>;})}</tbody></table>
+    </div>
+    {missing.length>0&&<div className="warn">Signal computed from {present.length} of 3 strategies (missing: {missing.join(", ")}).</div>}
+  </div>;
+}
+function SignalDetail({runId,signal}){
+  if(!signal)return <div className="warn">Run in progress — signal not yet available.</div>;
+  const s=signal.signal, sty=SIGNAL_STYLE[s]||{ic:"•",label:s,color:"var(--text)"};
+  const conf=+signal.confidence||0;
+  const dl=()=>{const blob=new Blob([JSON.stringify(signal,null,2)],{type:"application/json"});
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="signal.json";a.click();};
+  return <div>
+    <div className="warn"><b>Signal generation only. No orders have been or will be placed.</b></div>
+    <div className="big-signal" style={{color:sty.color,margin:"14px 0"}}>{sty.ic} {sty.label}</div>
+    {s!=="HOLD"?<div className="row">
+      <Metric k="Hedge ratio" v={fmtN(signal.hedge_ratio,2)} note={`short 1.00 X per ${(+signal.hedge_ratio).toFixed(2)} Y`}/>
+      <Metric k="Entry z" v={fmtN(signal.entry_zscore,2)}/>
+      <Metric k="Stop z" v={fmtN(signal.stop_zscore,2)}/>
+      <Metric k="Chosen strategy" v={signal.chosen_strategy}/>
+    </div>:<div className="muted">HOLD — no trade card. See rationale for the triggering rule.</div>}
+
+    <h3>Confidence: {conf.toFixed(2)}</h3>
+    <div className="meter"><div style={{width:(conf*100)+"%",
+      background:conf<0.5?"var(--amber)":"var(--green)"}}></div></div>
+    {conf<0.5&&<div className="warn" style={{marginTop:8}}>⚠ Low confidence (&lt; 0.5) — treat as advisory.</div>}
+
+    <h3>Rationale</h3>
+    <div className="card">{signal.rationale}</div>
+
+    {signal.strategy_scores&&<div><h3>strategy_scores</h3>
+      <div className="card"><table><tbody>
+        {Object.entries(signal.strategy_scores).map(([k,v])=><tr key={k}><td>{k}</td><td>{(+v).toFixed(6)}</td></tr>)}
+      </tbody></table></div></div>}
+
+    {signal.capital_projection&&(()=>{const cp=signal.capital_projection;const money=v=>(+v).toLocaleString(undefined,{maximumFractionDigits:0});
+      return <div><h3>Capital projection — {money(cp.capital)} ({cp.period.start} → {cp.period.end}, {cp.period.bars} bars)</h3>
+      <div className="card">
+        <table><thead><tr><th>strategy</th><th>projected net P&L</th><th>fees</th><th>worst drawdown</th><th>trades</th></tr></thead><tbody>
+          {Object.entries(cp.per_strategy).map(([k,p])=><tr key={k}>
+            <td>{k}{k===signal.chosen_strategy?" ✅":""}</td>
+            <td style={{color:p.projected_net_profit>=0?"var(--green)":"var(--red)"}}>{money(p.projected_net_profit)}</td>
+            <td>{money(p.fee_cost)}</td><td>{money(p.worst_drawdown_amount)}</td><td>{p.num_trades}</td></tr>)}
+        </tbody></table>
+        {cp.position_plan&&<div style={{marginTop:10}}>
+          <b>Position plan</b> (at last bar prices): X {cp.position_plan.units_x} units @ {cp.position_plan.last_price_x} (notional {money(cp.position_plan.notional_x)}) ·
+          Y {cp.position_plan.units_y} units @ {cp.position_plan.last_price_y} (notional {money(cp.position_plan.notional_y)})
+        </div>}
+        <div className="muted" style={{marginTop:8}}>{cp.note}</div>
+      </div></div>;})()}
+
+    <h3>Raw PairSignal JSON</h3>
+    <pre>{JSON.stringify(signal,null,2)}</pre>
+    <button className="btn" onClick={dl}>⬇ Download signal.json</button>
+    <div className="muted" style={{marginTop:6}}>Path: output/runs/{runId}/signal.json</div>
+  </div>;
+}
+function Results({runId,goto}){
+  const [run,setRun]=useState(null);
+  const [tab,setTab]=useState("brief");
+  useEffect(()=>{fetch(API+"/runs/"+runId).then(r=>r.json()).then(setRun);},[runId]);
+  if(!run)return <div className="muted">Loading…</div>;
+  const {meta,signal}=run;
+  return <div>
+    <h2>③ Run Results</h2>
+    <div className="sub">Run <code>{runId}</code> · pair <b>{meta.pair}</b> · status <b>{meta.status}</b></div>
+    {meta.status==="running"&&<div className="warn">Run still in progress — results fill in as agents finish.
+      {" "}<a onClick={()=>goto("monitor",runId)} style={{cursor:"pointer"}}>Open Monitor →</a></div>}
+    <div className="tabs">
+      {[["brief","🔎 Opportunity Brief"],["comp","📊 Strategy Comparison"],["sig","🎯 Signal Detail"]].map(([k,l])=>
+        <div key={k} className={"tab"+(tab===k?" active":"")} onClick={()=>setTab(k)}>{l}</div>)}
+    </div>
+    {tab==="brief"&&<Brief runId={runId} signal={signal}/>}
+    {tab==="comp"&&<Comparison runId={runId}/>}
+    {tab==="sig"&&<SignalDetail runId={runId} signal={signal}/>}
+    <Footer/>
+  </div>;
+}
+
+// ---------- History ----------
+function History({goto,setPrefill}){
+  const [runs,setRuns]=useState([]);
+  const [sel,setSel]=useState(null);
+  const [log,setLog]=useState("");
+  const [q,setQ]=useState("");
+  const [f,setF]=useState({signal:"",status:"",pair:""});
+  useEffect(()=>{fetch(API+"/runs").then(r=>r.json()).then(setRuns);},[]);
+  const openAudit=async(rid)=>{setSel(rid);const r=await fetch(API+"/runs/"+rid+"/log");setLog((await r.json()).log);};
+  const rerun=async(rid)=>{
+    const meta=runs.find(r=>r.run_id===rid);
+    const [csv,params,val]=await Promise.all([
+      fetch(API+"/runs/"+rid+"/input.csv").then(r=>r.text()),
+      fetch(API+"/runs/"+rid+"/params").then(r=>r.json()),
+      null]);
+    // validate to get preview
+    const fd=new FormData();fd.append("file",new Blob([csv],{type:"text/csv"}),(meta.pair||"pair")+".csv");
+    const v=await fetch(API+"/validate",{method:"POST",body:fd}).then(r=>r.json());
+    setPrefill({...params,csv,name:(meta.pair||"pair")+".csv",preview:v.preview});
+    goto("setup");
+  };
+  const uniq=k=>[...new Set(runs.map(r=>r[k]).filter(Boolean))];
+  const view=runs.filter(r=>(!f.signal||r.signal===f.signal)&&(!f.status||r.status===f.status)&&(!f.pair||r.pair===f.pair));
+  const lines=q?log.split("\n").filter(l=>l.toLowerCase().includes(q.toLowerCase())):null;
+  return <div>
+    <h2>④ Run History & Audit</h2>
+    <div className="sub">Every run, reproducible. Filter, open, re-run, or audit.</div>
+    <div className="row" style={{marginBottom:12}}>
+      {[["signal","Signal"],["status","Status"],["pair","Pair"]].map(([k,l])=>
+        <div key={k}><label>{l}</label>
+          <select value={f[k]} onChange={e=>setF({...f,[k]:e.target.value})}>
+            <option value="">all</option>{uniq(k).map(v=><option key={v}>{v}</option>)}
+          </select></div>)}
+    </div>
+    <div className="card" style={{padding:0,overflow:"auto"}}>
+      <table><thead><tr><th>run</th><th>pair</th><th>signal</th><th>chosen</th><th>conf</th>
+        <th>status</th><th>dur</th><th>actions</th></tr></thead>
+      <tbody>{view.map(r=><tr key={r.run_id} className="clickable">
+        <td onClick={()=>goto("results",r.run_id)}>{r.run_id}</td>
+        <td>{r.pair}</td>
+        <td>{r.signal&&<span className="chip" style={{background:(SIGNAL_STYLE[r.signal]||{}).color||"var(--gray)"}}>{r.signal}</span>}</td>
+        <td>{r.chosen_strategy||"—"}</td><td>{r.confidence!=null?(+r.confidence).toFixed(2):"—"}</td>
+        <td>{r.status}</td><td>{r.duration_s!=null?r.duration_s+"s":"—"}</td>
+        <td>
+          <button className="btn ghost" style={{padding:"4px 8px"}} onClick={()=>goto("results",r.run_id)}>Open</button>{" "}
+          <button className="btn ghost" style={{padding:"4px 8px"}} onClick={()=>openAudit(r.run_id)}>Audit</button>{" "}
+          <button className="btn ghost" style={{padding:"4px 8px"}} onClick={()=>rerun(r.run_id)}>Re-run</button>
+        </td></tr>)}
+        {!view.length&&<tr><td colSpan="8" className="muted">No runs yet.</td></tr>}
+      </tbody></table>
+    </div>
+    {sel&&<div className="card">
+      <h3 style={{marginTop:0}}>Audit log · {sel}</h3>
+      <input placeholder="Search audit log…" value={q} onChange={e=>setQ(e.target.value)} style={{width:"100%",marginBottom:8}}/>
+      <pre style={{maxHeight:420}}>{lines?(lines.join("\n")||"(no matches)"):log||"(empty)"}</pre>
+    </div>}
+    <Footer/>
+  </div>;
+}
+
+// ---------- App shell ----------
+function App(){
+  const [screen,setScreen]=useState("setup");
+  const [runId,setRunId]=useState(null);
+  const [prefill,setPrefill]=useState({process:"hierarchical",fee_bps:10,capital:100000});
+  const [runs,setRuns]=useState([]);
+  const goto=(s,rid)=>{setScreen(s);if(rid!==undefined)setRunId(rid);};
+  useEffect(()=>{fetch(API+"/runs").then(r=>r.json()).then(setRuns);},[screen]);
+  const nav=[["setup","① Run Setup"],["monitor","② Pipeline Monitor"],["results","③ Run Results"],["history","④ Run History & Audit"]];
+  return <div className="app">
+    <div className="side">
+      <h1>📈 Pair Trading Console</h1>
+      {nav.map(([k,l])=><button key={k} className={"navbtn"+(screen===k?" active":"")}
+        disabled={(k==="monitor"||k==="results")&&!runId} onClick={()=>setScreen(k)}>{l}</button>)}
+      <div style={{marginTop:16,borderTop:"1px solid var(--line)",paddingTop:12}}>
+        <label>Run selector · {runs.length}</label>
+        <select style={{width:"100%"}} value={runId||""} onChange={e=>{setRunId(e.target.value);
+          const m=runs.find(r=>r.run_id===e.target.value);setScreen(m&&m.status==="running"?"monitor":"results");}}>
+          <option value="">— open a run —</option>
+          {runs.map(r=><option key={r.run_id} value={r.run_id}>{r.run_id} · {r.signal||r.status}</option>)}
+        </select>
+      </div>
+    </div>
+    <div className="main">
+      {screen==="setup"&&<Setup goto={goto} prefill={prefill} setPrefill={setPrefill}/>}
+      {screen==="monitor"&&runId&&<Monitor runId={runId} goto={goto}/>}
+      {screen==="results"&&runId&&<Results runId={runId} goto={goto}/>}
+      {screen==="history"&&<History goto={goto} setPrefill={setPrefill}/>}
+    </div>
+  </div>;
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>

@@ -1,0 +1,89 @@
+scout_task:
+  description: >
+    Assess the configured pair for tradeability. First call pair_data_tool
+    to see the dataset shape and date range. Then call pair_stats_tool to
+    obtain correlation, OLS hedge ratio, ADF cointegration p-values,
+    spread half-lives, and current z-scores. Do not calculate anything
+    yourself — report the tool numbers verbatim. State clearly whether the
+    guardrail is triggered (ADF p-value > 0.10 or correlation < 0.5 means
+    the pair is UNSUITABLE).
+  expected_output: >
+    An opportunity brief containing: dataset summary (rows, date range,
+    last bar date), every statistic verbatim from the tool JSON, a
+    TRADEABLE or UNSUITABLE verdict with explicit reasons, and the current
+    z-scores for both spreads.
+
+coordination_task:
+  description: >
+    Read the Scout opportunity brief and produce a one-paragraph handoff
+    note for the three strategy analysts. Restate the key statistics
+    (correlation, hedge ratio, ADF p-values, half-lives, current
+    z-scores), the guardrail status, and what each analyst must evaluate:
+    Sigma runs zscore_naive, Anchor runs zscore_hedge, Drift runs
+    ratio_breakout. Do not call any tools and do not compute anything.
+  expected_output: >
+    A concise handoff note restating the key statistics verbatim and the
+    guardrail status, with one line of instructions per analyst.
+
+sigma_task:
+  description: >
+    Backtest Strategy 1 by calling strategy_backtest_tool with ONLY
+    strategy_name="zscore_naive". Do not pass any other argument — the
+    defaults (window=30, entry_z=2, exit_z=0, stop_z=3) are mandatory so
+    all three strategies are compared on identical terms.
+    Report and interpret net_return, gross_return,
+    fee_drag, win_rate, max_drawdown, num_trades, and
+    current_signal_state. Every number must come verbatim from the tool.
+  expected_output: >
+    A strategy report for zscore_naive: all backtest metrics verbatim,
+    an interpretation of strengths/weaknesses, and a one-line
+    recommendation including the current signal state.
+
+anchor_task:
+  description: >
+    Backtest Strategy 2 by calling strategy_backtest_tool with ONLY
+    strategy_name="zscore_hedge". Do not pass any other argument — the
+    defaults (window=30, entry_z=2, exit_z=0, stop_z=3) are mandatory so
+    all three strategies are compared on identical terms.
+    Report and interpret net_return, gross_return,
+    fee_drag, win_rate, max_drawdown, num_trades, and
+    current_signal_state. Every number must come verbatim from the tool.
+  expected_output: >
+    A strategy report for zscore_hedge: all backtest metrics verbatim,
+    the hedge ratio used, an interpretation of strengths/weaknesses, and
+    a one-line recommendation including the current signal state.
+
+drift_task:
+  description: >
+    Backtest Strategy 3 by calling strategy_backtest_tool with ONLY
+    strategy_name="ratio_breakout". Do not pass any other argument — the
+    default donchian_window=20 is mandatory so all three strategies are
+    compared on identical terms. Report
+    and interpret net_return, gross_return, fee_drag, win_rate,
+    max_drawdown, num_trades, and current_signal_state. Every number must
+    come verbatim from the tool.
+  expected_output: >
+    A strategy report for ratio_breakout: all backtest metrics verbatim,
+    an interpretation of when breakout beats mean reversion here, and a
+    one-line recommendation including the current signal state.
+
+verdict_task:
+  description: >
+    Using the Scout brief and the three strategy reports, select the best
+    strategy net of fees or output HOLD. Rules: (1) HARD GUARDRAIL — if
+    the Scout brief shows ADF p-value > 0.10 or correlation < 0.5, output
+    signal=HOLD and cite those numbers in the rationale. (2) The signal
+    field must be the chosen strategy's current_signal_state (FLAT maps to
+    HOLD; use EXIT only if an open position's exit condition triggers on
+    the final bar). (3) timestamp is the last bar date from the data.
+    (4) hedge_ratio and z-scores come verbatim from tool outputs;
+    entry_zscore=2.0 and stop_zscore=3.0 unless a report used different
+    parameters. (5) strategy_scores maps each strategy name to its
+    net_return; if a report is missing or you doubt a number, re-run
+    strategy_backtest_tool with that strategy_name and use the tool output.
+    (6) confidence in [0,1] reflects agreement across
+    strategies, statistical strength, and net-of-fee robustness. (7) pair
+    is the dataset name from the Scout brief.
+  expected_output: >
+    A single PairSignal object populated exactly per the schema, with a
+    rationale that cites the deciding numbers.
